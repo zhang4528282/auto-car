@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="utf-8" />
+  <title>Auto-Car Remote</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      text-align: center;
+      padding: 2rem
+    }
+
+    button {
+      width: 100px;
+      height: 60px;
+      font-size: 18px;
+      margin: 0.5rem
+    }
+  </style>
+</head>
+
+<body>
+  <h1>Auto-Car Remote</h1>
+  <div>
+    <button id="forward">↑</button>
+  </div>
+  <div>
+    <button id="left">←</button>
+    <button id="stop">■</button>
+    <button id="right">→</button>
+  </div>
+  <div>
+    <button id="back">↓</button>
+  </div>
+
+  <div style="margin-top:1rem">
+    <button id="estop"
+      style="width:220px;height:70px;font-size:22px;background:#b00;color:#fff;border:none;border-radius:6px">紧急停止</button>
+  </div>
+
+  <div style="margin-top:1rem">
+    <label for="speed">速度: <span id="speed_val">0.5</span></label>
+    <input id="speed" type="range" min="0" max="1" step="0.05" value="0.5" style="width:300px">
+  </div>
+
+  <div style="margin-top:1rem">
+    <h3>视频预览 (MJPEG)</h3>
+    <img id="preview" src="" alt="mjpeg preview" style="max-width: 90%; border:1px solid #ccc" />
+  </div>
+
+  <div style="margin-top:1rem">
+    <h3>状态</h3>
+    <div>连接: <span id="s_conn">连接中...</span></div>
+    <div>左轮: <span id="s_left">0.00</span> 右轮: <span id="s_right">0.00</span> 最近心跳: <span id="s_hb">-</span></div>
+    <div>最近命令: <code id="s_cmd">-</code></div>
+    <div>视觉: <span id="s_vision">-</span></div>
+    <div id="webrtc_row" style="margin-top:0.5rem; display:none">
+      WebRTC: <span id="s_webrtc">未启用</span>
+      <a id="webrtc_link" href="#" target="_blank" style="margin-left:0.5rem;display:none">打开预览</a>
+      <button id="webrtc_start" style="margin-left:0.5rem;display:none">启动</button>
+      <button id="webrtc_stop" style="margin-left:0.5rem;display:none">停止</button>
+    </div>
+  </div>
+
+  <script>
+    const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.hostname + (location.port ? ':' + location.port : '') + '/ws');
+    function send(cmd) {
+      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(cmd));
+    }
+    const speedInput = document.getElementById('speed');
+    const speedVal = document.getElementById('speed_val');
+    speedInput.oninput = () => { speedVal.innerText = speedInput.value; }
+
+    function heartbeat() { send({ type: 'heartbeat' }); }
+    function move(dir) {
+      send({ action: 'move', dir: dir, speed: Number.parseFloat(speedInput.value) });
+      heartbeat();
+    }
+    document.getElementById('forward').onclick = () => move('forward');
+    document.getElementById('back').onclick = () => move('back');
+    document.getElementById('left').onclick = () => move('left');
+    document.getElementById('right').onclick = () => move('right');
+    document.getElementById('stop').onclick = () => { send({ action: 'stop' }); heartbeat(); };
+    document.getElementById('estop').onclick = () => { send({ action: 'stop' }); heartbeat(); };
+
+    // Keyboard controls (arrow keys + space to stop)
+    const keyMap = {
+      'ArrowUp': 'forward',
+      'ArrowDown': 'back',
+      'ArrowLeft': 'left',
+      'ArrowRight': 'right'
+    };
+    let keyDown = {};
+    globalThis.addEventListener('keydown', (e) => {
+      if (e.code in keyMap && !keyDown[e.code]) {
+        keyDown[e.code] = true;
+        move(keyMap[e.code]);
+        e.preventDefault();
+      } else if (e.code === 'Space') {
+        send({ action: 'stop' });
+        e.preventDefault();
+      }
+    });
+    globalThis.addEventListener('keyup', (e) => {
+      if (e.code in keyMap) {
+        keyDown[e.code] = false;
+        send({ action: 'stop' });
+        e.preventDefault();
+      }
+    });
+
+    // Heartbeat every 1s
+    setInterval(() => {
+      send({ type: 'heartbeat' });
+    }, 1000);
+
+    // MJPEG preview from port 8080 (assumes same host)
+    const host = location.hostname || 'localhost'
+    document.getElementById('preview').src = `http://${host}:8080/mjpeg`;
+
+    // Poll status every 1s (no async function to satisfy linters)
+    function updateVitals(j) {
+      document.getElementById('s_left').innerText = j.left.toFixed(2);
+      document.getElementById('s_right').innerText = j.right.toFixed(2);
+      const ageSec = j.last_hb ? (Date.now() / 1000 - j.last_hb) : null;
+      const hbEl = document.getElementById('s_hb');
+      if (ageSec === null) {
+        hbEl.innerText = '-';
+        hbEl.style.color = '#c00';
+      } else {
+        hbEl.innerText = ageSec.toFixed(1) + 's';
+        hbEl.style.color = ageSec > 2.5 ? '#c00' : '#090';
+      }
+      document.getElementById('s_cmd').innerText = j.last_cmd || '-';
+    }
+
+    function updateVision(j) {
+      const vEl = document.getElementById('s_vision');
+      if (j.vision && j.vision.name) {
+        const pct = (j.vision.score * 100).toFixed(1) + '%';
+        vEl.innerText = j.vision.name + ' (' + pct + ')';
+      } else {
+        vEl.innerText = '-';
+      }
+    }
+
+    function updateWebRTC(j) {
+      const row = document.getElementById('webrtc_row');
+      const txt = document.getElementById('s_webrtc');
+      const link = document.getElementById('webrtc_link');
+      const btnStart = document.getElementById('webrtc_start');
+      const btnStop = document.getElementById('webrtc_stop');
+      row.style.display = '';
+      const webrtc = j.webrtc || {};
+      const enabled = !!webrtc.enabled;
+      const alive = !!webrtc.alive;
+      const url = webrtc.url || null;
+      if (!enabled) {
+        txt.innerText = '未启用';
+        txt.style.color = '#555';
+        link.style.display = 'none';
+        btnStart.style.display = '';
+        btnStop.style.display = 'none';
+        return;
+      }
+      if (!alive) {
+        txt.innerText = '未启动';
+        txt.style.color = '#c60';
+        if (url) { link.style.display = ''; link.href = url; } else { link.style.display = 'none'; }
+        btnStart.style.display = '';
+        btnStop.style.display = 'none';
+        return;
+      }
+      txt.innerText = '已就绪';
+      txt.style.color = '#090';
+      if (url) { link.style.display = ''; link.href = url; } else { link.style.display = 'none'; }
+      btnStart.style.display = 'none';
+      btnStop.style.display = '';
+    }
+
+    function pollStatus() {
+      fetch('/status').then(r => r.json()).then(j => {
+        updateVitals(j);
+        updateVision(j);
+        updateWebRTC(j);
+      }).catch(() => { });
+    }
+    setInterval(pollStatus, 1000);
+    pollStatus();
+
+    // WebRTC start/stop handlers
+    document.getElementById('webrtc_start').onclick = () => {
+      fetch('/webrtc/start', { method: 'POST' }).then(() => { /* polled next tick */ }).catch(() => { });
+    };
+    document.getElementById('webrtc_stop').onclick = () => {
+      fetch('/webrtc/stop', { method: 'POST' }).then(() => { /* polled next tick */ }).catch(() => { });
+    };
+
+    // Connection indicator
+    const connEl = document.getElementById('s_conn');
+    ws.onopen = () => { connEl.innerText = '已连接'; connEl.style.color = '#090'; };
+    ws.onclose = () => { connEl.innerText = '未连接'; connEl.style.color = '#c00'; };
+
+    // Safety: stop on page unload/blur
+    globalThis.addEventListener('beforeunload', () => send({ action: 'stop' }));
+    globalThis.addEventListener('blur', () => send({ action: 'stop' }));
+  </script>
+</body>
+
+</html>

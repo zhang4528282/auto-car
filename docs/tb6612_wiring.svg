@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="400" viewBox="0 0 800 400">
+  <rect x="10" y="10" width="380" height="380" fill="#f8f8f8" stroke="#333"/>
+  <text x="30" y="40" font-size="16" font-family="Arial">Raspberry Pi GPIO</text>
+  <rect x="410" y="10" width="380" height="380" fill="#f8f8f8" stroke="#333"/>
+  <text x="430" y="40" font-size="16" font-family="Arial">TB6612FNG</text>
+
+  <!-- Pi pins -->
+  <text x="30" y="80">GPIO18 (PWM) - PWMA</text>
+  <text x="30" y="110">GPIO23 - AIN1</text>
+  <text x="30" y="140">GPIO24 - AIN2</text>
+  <text x="30" y="170">GPIO19 (PWM) - PWMB</text>
+  <text x="30" y="200">GPIO27 - BIN1</text>
+  <text x="30" y="230">GPIO22 - BIN2</text>
+
+  <!-- TB6612 labels -->
+  <text x="430" y="80">PWMA</text>
+  <text x="430" y="110">AIN1</text>
+  <text x="430" y="140">AIN2</text>
+  <text x="430" y="170">PWMB</text>
+  <text x="430" y="200">BIN1</text>
+  <text x="430" y="230">BIN2</text>
+
+  <!-- Lines -->
+  <line x1="150" y1="80" x2="430" y2="80" stroke="#007700" stroke-width="2" />
+  <line x1="150" y1="110" x2="430" y2="110" stroke="#007700" stroke-width="2" />
+  <line x1="150" y1="140" x2="430" y2="140" stroke="#007700" stroke-width="2" />
+  <line x1="150" y1="170" x2="430" y2="170" stroke="#007700" stroke-width="2" />
+  <line x1="150" y1="200" x2="430" y2="200" stroke="#007700" stroke-width="2" />
+  <line x1="150" y1="230" x2="430" y2="230" stroke="#007700" stroke-width="2" />
+
+  <text x="30" y="300" font-size="12">说明：将左/右电机的方向引脚与 PWM 分别连接到上述 GPIO。确保电机电源单独供电并共地。</text>
+</svg>
